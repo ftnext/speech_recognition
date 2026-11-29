@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 
+import audioop
+import io
 import sys
 import unittest
+import wave
 from os import path
 from unittest import mock
 
@@ -32,6 +35,30 @@ class TestAudioFile(unittest.TestCase):
         self.assertEqual(len(ended.get_raw_data()) % 2, 0)
         aligned = sr.AudioData(frame, 16000, 2).get_segment(10)
         self.assertEqual(aligned.get_raw_data()[:2], b"\x00\x01")
+
+    def test_get_raw_data_convert_width_24_bit(self):
+        pcm16 = b"\x00\x01\x00\x02\xff\x7f\x00\x80"
+        audio16 = sr.AudioData(pcm16, 16000, 2)
+        converted16 = audio16.get_raw_data(convert_width=3)
+        self.assertEqual(converted16, audioop.lin2lin(pcm16, 2, 3))
+
+        wav16 = audio16.get_wav_data(convert_width=3)
+        with wave.open(io.BytesIO(wav16), "rb") as reader:
+            self.assertEqual(reader.getsampwidth(), 3)
+            self.assertEqual(reader.getnframes(), 4)
+
+        pcm8 = bytes([128, 129, 255, 0])
+        audio8 = sr.AudioData(pcm8, 16000, 1)
+        converted8 = audio8.get_raw_data(convert_width=3)
+        expected8 = audioop.lin2lin(audioop.bias(pcm8, 1, -128), 1, 3)
+        self.assertEqual(converted8, expected8)
+
+        pcm32 = b"\x00\x00\x00\x01\x00\x00\x00\x02"
+        audio32 = sr.AudioData(pcm32, 16000, 4)
+        self.assertEqual(
+            audio32.get_raw_data(convert_width=3),
+            audioop.lin2lin(pcm32, 4, 3),
+        )
 
     def test_wav_mono_8_bit(self):
         audio = sr.AudioData.from_file(path.join(path.dirname(path.realpath(__file__)), "audio-mono-8-bit-44100Hz.wav"))
