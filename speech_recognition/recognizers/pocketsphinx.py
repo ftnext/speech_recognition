@@ -95,7 +95,7 @@ def recognize(
             fsg = jsgf.build_fsg(rule, decoder.get_logmath(), 7.5)
             fsg.writefile(fsg_path)
         else:
-            fsg = FsgModel(fsg_path, decoder.get_logmath(), 7.5)
+            fsg = FsgModel.readfile(fsg_path, decoder.get_logmath(), 7.5)
         decoder.set_fsg(grammar_name, fsg)
         decoder.set_search(grammar_name)
 

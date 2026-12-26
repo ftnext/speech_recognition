@@ -2,7 +2,9 @@
 # -*- coding: utf-8 -*-
 
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 
 import pytest
@@ -25,6 +27,16 @@ class TestSpecialFeatures(unittest.TestCase):
         self.assertEqual(r.recognize_sphinx(audio, keyword_entries=[("wan", 0.95), ("too", 1.0), ("tree", 1.0)]), "too wan")
         # pocketsphinx < 5 recognizes tee but pocketsphinx >= 5 ignores it (TODO need to research why)
         self.assertEqual(r.recognize_sphinx(audio, keyword_entries=[("un", 0.95), ("to", 1.0), ("tee", 1.0)]), "to un")
+
+    def test_sphinx_grammar_reuses_generated_fsg(self):
+        audio = sr.AudioData.from_file(self.AUDIO_FILE_EN)
+        r = sr.Recognizer()
+        example_grammar = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "examples", "counting.gram")
+        with tempfile.TemporaryDirectory() as directory:
+            grammar = shutil.copy(example_grammar, directory)
+            first = r.recognize_sphinx(audio, grammar=grammar)
+            self.assertTrue(os.path.isfile(os.path.join(directory, "counting.fsg")))
+            self.assertEqual(r.recognize_sphinx(audio, grammar=grammar), first)
 
     def assertSameWords(self, tested, reference, msg=None):
         set_tested = set(tested.split())
