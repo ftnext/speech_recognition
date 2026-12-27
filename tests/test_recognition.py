@@ -2,13 +2,57 @@
 # -*- coding: utf-8 -*-
 
 import importlib.util
+import io
 import os
 import sys
 import unittest
+import wave
 
 import speech_recognition as sr
 
 HAS_POCKETSPHINX = importlib.util.find_spec("pocketsphinx") is not None
+
+
+class TestListen(unittest.TestCase):
+    def setUp(self):
+        self.recognizer = sr.Recognizer()
+        self.recognizer.dynamic_energy_threshold = False
+        self.silence = b"\x00\x00" * 4096
+        self.onset = b"\x00\x04" * 4096
+        self.continuation = b"\x00\x08" * 4096
+
+    def audio_file(self, frame_data):
+        wav = io.BytesIO()
+        with wave.open(wav, "wb") as writer:
+            writer.setnchannels(1)
+            writer.setsampwidth(2)
+            writer.setframerate(16384)
+            writer.writeframes(frame_data)
+        wav.seek(0)
+        return sr.AudioFile(wav)
+
+    def test_listen_keeps_onset_without_leading_silence(self):
+        self.recognizer.non_speaking_duration = 0
+        with self.audio_file(self.silence + self.onset + self.continuation) as source:
+            audio = self.recognizer.listen(source)
+        self.assertEqual(audio.frame_data, self.onset + self.continuation)
+
+    def test_listen_keeps_requested_leading_silence(self):
+        self.recognizer.non_speaking_duration = 0.5
+        with self.audio_file(self.silence * 3 + self.onset + self.continuation) as source:
+            audio = self.recognizer.listen(source)
+        self.assertEqual(audio.frame_data, self.silence * 2 + self.onset + self.continuation)
+
+    def test_listen_without_speech_at_eof(self):
+        self.recognizer.non_speaking_duration = 0
+        with self.audio_file(self.silence) as source:
+            audio = self.recognizer.listen(source)
+        self.assertEqual(audio.frame_data, b"")
+
+    def test_listen_without_speech_times_out(self):
+        with self.audio_file(self.silence * 2) as source:
+            with self.assertRaises(sr.WaitTimeoutError):
+                self.recognizer.listen(source, timeout=0.25)
 
 
 class TestRecognition(unittest.TestCase):
