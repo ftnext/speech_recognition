@@ -2,9 +2,12 @@
 # -*- coding: utf-8 -*-
 
 import importlib.util
+import io
 import os
+import struct
 import sys
 import unittest
+import wave
 
 import speech_recognition as sr
 
@@ -31,6 +34,39 @@ class TestRecognition(unittest.TestCase):
         self.assertEqual(r.non_speaking_duration, 0.5)
         # https://github.com/Uberi/speech_recognition/issues/743
         self.assertTrue("recognize_google" in attributes)
+
+    def _make_wav(self, sample_rate, sample_value, num_frames):
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav_writer:
+            wav_writer.setnchannels(1)
+            wav_writer.setsampwidth(2)
+            wav_writer.setframerate(sample_rate)
+            wav_writer.writeframes(struct.pack("<h", sample_value) * num_frames)
+        buf.seek(0)
+        return buf
+
+    def test_adjust_for_ambient_noise_stops_at_eof(self):
+        wav = self._make_wav(sample_rate=16000, sample_value=1000, num_frames=4096)
+        r = sr.Recognizer()
+        initial_threshold = r.energy_threshold
+        seconds_per_buffer = 4096 / 16000
+        damping = r.dynamic_energy_adjustment_damping ** seconds_per_buffer
+        expected = initial_threshold * damping + (1000 * r.dynamic_energy_ratio) * (1 - damping)
+
+        with sr.AudioFile(wav) as source:
+            r.adjust_for_ambient_noise(source, duration=2)
+
+        self.assertAlmostEqual(r.energy_threshold, expected)
+
+    def test_adjust_for_ambient_noise_empty_source_preserves_threshold(self):
+        wav = self._make_wav(sample_rate=16000, sample_value=0, num_frames=0)
+        r = sr.Recognizer()
+        initial_threshold = r.energy_threshold
+
+        with sr.AudioFile(wav) as source:
+            r.adjust_for_ambient_noise(source, duration=1)
+
+        self.assertEqual(r.energy_threshold, initial_threshold)
 
     @unittest.skipUnless(HAS_POCKETSPHINX, "requires pocketsphinx extra")
     @unittest.skipIf(sys.platform.startswith("win"), "skip on Windows")

@@ -385,6 +385,7 @@ class Recognizer(AudioSource):
             elapsed_time += seconds_per_buffer
             if elapsed_time > duration: break
             buffer = source.stream.read(source.CHUNK)  # type: ignore[attr-defined]
+            if len(buffer) == 0: break
             energy = audioop.rms(buffer, source.SAMPLE_WIDTH)  # type: ignore[attr-defined]  # energy of the audio signal
 
             # dynamically adjust the energy threshold using asymmetric weighted average
