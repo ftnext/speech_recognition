@@ -442,6 +442,8 @@ class AudioData(object):
         If ``convert_width`` is specified and the audio samples are not ``convert_width`` bytes each, the resulting audio is converted to match.
 
         Writing these bytes directly to a file results in a valid `FLAC file <https://en.wikipedia.org/wiki/FLAC>`__.
+
+        Raises ``subprocess.CalledProcessError`` if the FLAC encoder fails.
         """
         assert convert_width is None or (
             convert_width % 1 == 0 and 1 <= convert_width <= 3
@@ -467,7 +469,7 @@ class AudioData(object):
             )  # specify that the console window should be hidden
         else:
             startup_info = None  # default startupinfo
-        process = subprocess.Popen(
+        process = subprocess.run(
             [
                 flac_converter,
                 "--stdout",
@@ -475,12 +477,12 @@ class AudioData(object):
                 "--best",  # highest level of compression available
                 "-",  # the input FLAC file contents will be given in stdin
             ],
-            stdin=subprocess.PIPE,
+            input=wav_data,
             stdout=subprocess.PIPE,
             startupinfo=startup_info,
+            check=True,
         )
-        flac_data, stderr = process.communicate(wav_data)
-        return flac_data
+        return process.stdout
 
 
 def get_flac_converter():

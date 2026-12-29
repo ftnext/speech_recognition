@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import subprocess
 import sys
 import unittest
 from os import path
@@ -106,6 +107,11 @@ class TestAudioFile(unittest.TestCase):
         self.assertEqual(audio.sample_rate, 44100)
         self.assertEqual(audio.sample_width, 2)
         self.assertSimilar(audio.get_raw_data()[:32], b"\x00\x00\xfe\xff\x02\x00\xfe\xff\xff\xff\x04\x00\xfa\xff\x04\x00\xfa\xff\t\x00\xf6\xff\n\x00\xfa\xff\xff\xff\x08\x00\xf5\xff")
+
+    def test_get_flac_data_raises_on_encoder_failure(self):
+        audio = sr.AudioData(b"\x00\x00" * 16, 2_000_000, 2)
+        with self.assertRaises(subprocess.CalledProcessError):
+            audio.get_flac_data()
 
     def test_flac_mono_16_bit(self):
         audio = sr.AudioData.from_file(path.join(path.dirname(path.realpath(__file__)), "audio-mono-16-bit-44100Hz.flac"))
