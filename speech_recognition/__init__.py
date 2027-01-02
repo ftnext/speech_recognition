@@ -219,6 +219,7 @@ class AudioFile(AudioSource):
     def __init__(self, filename_or_fileobject):
         assert isinstance(filename_or_fileobject, (type(""), type(u""))) or hasattr(filename_or_fileobject, "read"), "Given audio file must be a filename string or a file-like object"
         self.filename_or_fileobject = filename_or_fileobject
+        self._file_start = None
         self.stream = None
         self.DURATION = None
 
@@ -230,6 +231,14 @@ class AudioFile(AudioSource):
 
     def __enter__(self):
         assert self.stream is None, "This audio source is already inside a context manager"
+        if hasattr(self.filename_or_fileobject, "read"):
+            try:
+                if self._file_start is None:
+                    self._file_start = self.filename_or_fileobject.tell()
+                else:
+                    self.filename_or_fileobject.seek(self._file_start)
+            except (AttributeError, OSError, io.UnsupportedOperation):
+                pass
         try:
             # attempt to read the file as WAV
             self.audio_reader = wave.open(self.filename_or_fileobject, "rb")

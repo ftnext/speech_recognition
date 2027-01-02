@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import io
 import sys
 import unittest
 from os import path
@@ -10,6 +11,36 @@ from speech_recognition.exceptions import SetupError
 
 
 class TestAudioFile(unittest.TestCase):
+    def assert_audio_file_restarts(self, stream, pcm):
+        source = sr.AudioFile(stream)
+        recognizer = sr.Recognizer()
+        for _ in range(2):
+            with source:
+                self.assertEqual(recognizer.record(source).frame_data, pcm)
+            self.assertFalse(stream.closed)
+
+    def test_reenter_wav_file_object(self):
+        for pcm in (b"\x01\x00\xff\x7f", b""):
+            with self.subTest(pcm=pcm):
+                wav = sr.AudioData(pcm, 16000, 2).get_wav_data()
+                self.assert_audio_file_restarts(io.BytesIO(wav), pcm)
+
+    def test_reenter_wav_file_object_at_offset(self):
+        pcm = b"\x01\x00\xff\x7f"
+        wav = sr.AudioData(pcm, 16000, 2).get_wav_data()
+        prefix = b"prefix"
+        stream = io.BytesIO(prefix + wav)
+        source_offset = len(prefix)
+        stream.seek(source_offset)
+        self.assert_audio_file_restarts(stream, pcm)
+
+    def test_wav_file_object_without_tell(self):
+        pcm = b"\x01\x00\xff\x7f"
+        stream = io.BytesIO(sr.AudioData(pcm, 16000, 2).get_wav_data())
+        with mock.patch.object(stream, "tell", side_effect=io.UnsupportedOperation):
+            with sr.AudioFile(stream) as source:
+                self.assertEqual(sr.Recognizer().record(source).frame_data, pcm)
+
     def assertSimilar(self, bytes_1, bytes_2):
         for i, (byte_1, byte_2) in enumerate(zip(bytes_1, bytes_2)):
             if abs(byte_1 - byte_2) > 2:
